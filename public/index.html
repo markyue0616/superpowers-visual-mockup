@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Superpowers - 可视化解读</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Space+Mono:wght@400;700&family=Outfit:wght@300;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0d0d12;
+            --bg-card: #16161f;
+            --bg-card-hover: #1e1e2a;
+            --accent-green: #00e676;
+            --accent-green-dim: rgba(0, 230, 118, 0.15);
+            --accent-purple: #b388ff;
+            --accent-blue: #448aff;
+            --accent-orange: #ffab40;
+            --accent-pink: #ff4081;
+            --accent-red: #ff5252;
+            --text-primary: #f5f5f7;
+            --text-secondary: #8b8b96;
+            --text-muted: #5c5c66;
+            --border-subtle: rgba(255,255,255,0.06);
+            --border-card: rgba(255,255,255,0.08);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Noto Sans SC', 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.7;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .noise-overlay {
+            position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%;
+            opacity: 0.025; pointer-events: none;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            z-index: 1000;
+        }
+
+        .container { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+
+        /* Navigation */
+        .nav {
+            position: fixed; top: 0; left: 0; right: 0;
+            padding: 16px 24px;
+            background: rgba(13, 13, 18, 0.8);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border-subtle);
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .nav-brand { font-family: 'Space Mono', monospace; font-size: 14px; color: var(--text-secondary); }
+        .nav-brand .accent { color: var(--accent-purple); }
+        .nav-links { display: flex; gap: 24px; }
+        .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 13px; transition: color 0.2s; }
+        .nav-links a:hover { color: var(--text-primary); }
+
+        /* Hero */
+        .hero {
+            min-height: 100vh;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            text-align: center;
+            padding: 120px 24px 80px;
+            position: relative;
+        }
+        .hero-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: rgba(179, 136, 255, 0.15);
+            border: 1px solid rgba(179, 136, 255, 0.3);
+            padding: 8px 16px; border-radius: 100px;
+            font-size: 12px; color: var(--accent-purple);
+            margin-bottom: 32px; font-family: 'Space Mono', monospace;
+        }
+        .hero-badge::before {
+            content: ''; width: 6px; height: 6px;
+            background: var(--accent-purple); border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.8); } }
+
+        .hero h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: clamp(48px, 10vw, 96px);
+            font-weight: 900; line-height: 0.95;
+            margin-bottom: 24px; letter-spacing: -2px;
+        }
+        .hero h1 .accent { color: var(--accent-purple); }
+        .hero-subtitle { font-size: 18px; color: var(--text-secondary); max-width: 560px; margin: 0 auto 48px; line-height: 1.8; }
+
+        .stats-row { display: flex; justify-content: center; gap: 32px; flex-wrap: wrap; margin-top: 40px; }
+        .stat-card {
+            text-align: center; padding: 20px 28px;
+            background: var(--bg-card); border-radius: 16px;
+            border: 1px solid var(--border-card); min-width: 160px;
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover { border-color: var(--accent-purple); transform: translateY(-4px); background: var(--bg-card-hover); }
+        .stat-number { font-family: 'Outfit', sans-serif; font-size: 36px; font-weight: 800; color: var(--accent-purple); line-height: 1; }
+        .stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+
+        .scroll-hint {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            display: flex; flex-direction: column; align-items: center; gap: 8px;
+            color: var(--text-muted); font-size: 12px;
+            animation: bounce 2s infinite;
+        }
+        @keyframes bounce { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(8px); } }
+
+        /* Sections */
+        .section { padding: 100px 0; }
+        .section-header { text-align: center; margin-bottom: 48px; }
+        .section-label { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent-purple); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 12px; }
+        .section-title { font-family: 'Outfit', sans-serif; font-size: clamp(32px, 5vw, 44px); font-weight: 800; margin-bottom: 12px; }
+        .section-desc { color: var(--text-secondary); max-width: 480px; margin: 0 auto; font-size: 15px; }
+
+        /* Intro Card */
+        .intro-card {
+            background: linear-gradient(135deg, var(--bg-card) 0%, rgba(179, 136, 255, 0.03) 100%);
+            border: 1px solid var(--border-card); border-radius: 24px;
+            padding: 48px; max-width: 680px; margin: 0 auto;
+        }
+        .intro-card h2 { font-family: 'Outfit', sans-serif; font-size: 24px; font-weight: 700; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+        .intro-card h2::before { content: '🤔'; }
+        .intro-card p { color: var(--text-secondary); font-size: 15px; line-height: 1.8; margin-bottom: 16px; }
+        .intro-card strong { color: var(--text-primary); font-weight: 500; }
+        .highlight { color: var(--accent-purple); font-weight: 500; }
+        .highlight-green { color: var(--accent-green); font-weight: 500; }
+
+        /* Analogy Grid */
+        .analogy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; max-width: 900px; margin: 0 auto; }
+        .analogy-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; padding: 32px; transition: all 0.3s ease; }
+        .analogy-card:hover { border-color: rgba(179, 136, 255, 0.3); transform: translateY(-4px); }
+        .analogy-icon { font-size: 40px; margin-bottom: 16px; }
+        .analogy-card h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+        .analogy-card p { color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
+
+        /* Workflow Visual */
+        .workflow-visual {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 24px;
+            padding: 48px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .workflow-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .workflow-step {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 20px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 16px;
+            transition: all 0.3s ease;
+        }
+        .workflow-step:hover {
+            background: rgba(179, 136, 255, 0.05);
+            transform: translateX(8px);
+        }
+        .step-num {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .step-num.purple { background: var(--accent-purple); color: white; }
+        .step-num.blue { background: var(--accent-blue); color: white; }
+        .step-num.green { background: var(--accent-green); color: var(--bg-dark); }
+        .step-num.orange { background: var(--accent-orange); color: var(--bg-dark); }
+        .step-num.pink { background: var(--accent-pink); color: white; }
+        .step-num.red { background: var(--accent-red); color: white; }
+        .step-num.teal { background: #14b8a6; color: white; }
+        .step-content h4 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+        .step-content p { font-size: 13px; color: var(--text-secondary); }
+        .step-content code { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent-green); background: rgba(0, 230, 118, 0.08); padding: 2px 6px; border-radius: 4px; margin-left: 8px; }
+
+        .workflow-arrow {
+            text-align: center;
+            font-size: 20px;
+            color: var(--accent-purple);
+            opacity: 0.5;
+        }
+
+        /* Accordion */
+        .accordion { max-width: 800px; margin: 0 auto; }
+        .accordion-item { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 16px; margin-bottom: 12px; overflow: hidden; transition: all 0.3s ease; }
+        .accordion-item:hover { border-color: rgba(255,255,255,0.12); }
+        .accordion-item.active { border-color: rgba(179, 136, 255, 0.3); }
+        .accordion-header { padding: 20px 24px; display: flex; align-items: center; gap: 16px; cursor: pointer; transition: background 0.2s; }
+        .accordion-header:hover { background: rgba(255,255,255,0.02); }
+        .accordion-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+        .accordion-icon.purple { background: rgba(179, 136, 255, 0.15); }
+        .accordion-icon.blue { background: rgba(68, 138, 255, 0.15); }
+        .accordion-icon.green { background: rgba(0, 230, 118, 0.15); }
+        .accordion-icon.orange { background: rgba(255, 171, 64, 0.15); }
+        .accordion-icon.pink { background: rgba(255, 64, 129, 0.15); }
+        .accordion-icon.red { background: rgba(255, 82, 82, 0.15); }
+        .accordion-icon.teal { background: rgba(20, 184, 166, 0.15); }
+        .accordion-title { flex: 1; }
+        .accordion-title h4 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+        .accordion-title code { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--accent-green); background: rgba(0, 230, 118, 0.08); padding: 2px 8px; border-radius: 4px; }
+        .accordion-meta { font-size: 12px; color: var(--text-muted); }
+        .accordion-arrow { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; transition: transform 0.3s ease; color: var(--text-muted); }
+        .accordion-item.active .accordion-arrow { transform: rotate(180deg); color: var(--accent-purple); }
+        .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
+        .accordion-item.active .accordion-content { max-height: 500px; }
+        .accordion-body { padding: 0 24px 24px; border-top: 1px solid var(--border-subtle); padding-top: 20px; }
+        .accordion-body p { color: var(--text-secondary); font-size: 14px; line-height: 1.7; margin-bottom: 12px; }
+        .accordion-body ul { color: var(--text-secondary); font-size: 14px; line-height: 1.8; margin-bottom: 12px; padding-left: 20px; }
+
+        /* Comparison Table */
+        .comparison-table { width: 100%; border-collapse: collapse; background: var(--bg-card); border-radius: 16px; overflow: hidden; }
+        .comparison-table th { text-align: left; padding: 16px; font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; background: rgba(0,0,0,0.2); }
+        .comparison-table td { padding: 16px; font-size: 14px; color: var(--text-secondary); border-bottom: 1px solid var(--border-subtle); }
+        .comparison-table tr:last-child td { border-bottom: none; }
+        .comparison-table .highlight-cell { color: var(--accent-purple); font-weight: 600; }
+        .comparison-table .highlight-green { color: var(--accent-green); font-weight: 600; }
+        .comparison-table code { font-family: 'Space Mono', monospace; font-size: 11px; background: rgba(179, 136, 255, 0.1); color: var(--accent-purple); padding: 2px 6px; border-radius: 4px; }
+        .comparison-table .vs-tag { font-size: 10px; background: rgba(255, 171, 64, 0.2); color: var(--accent-orange); padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
+
+        /* CTA Section */
+        .cta-section { text-align: center; padding: 100px 0; background: linear-gradient(180deg, transparent 0%, rgba(179, 136, 255, 0.03) 100%); }
+        .cta-section h2 { font-family: 'Outfit', sans-serif; font-size: clamp(28px, 4vw, 36px); font-weight: 800; margin-bottom: 16px; }
+        .cta-section p { color: var(--text-secondary); max-width: 480px; margin: 0 auto 40px; font-size: 15px; }
+        .cta-buttons { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+        .cta-btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 28px; border-radius: 100px; font-size: 14px; font-weight: 600; text-decoration: none; transition: all 0.3s ease; }
+        .cta-btn.primary { background: linear-gradient(135deg, var(--accent-purple) 0%, #7c3aed 100%); color: white; }
+        .cta-btn.primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(179, 136, 255, 0.3); }
+        .cta-btn.secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-card); }
+        .cta-btn.secondary:hover { border-color: var(--text-muted); transform: translateY(-2px); }
+        .cta-btn svg { width: 18px; height: 18px; }
+
+        /* Footer */
+        footer { text-align: center; padding: 48px; color: var(--text-muted); font-size: 12px; border-top: 1px solid var(--border-subtle); }
+        footer a { color: var(--text-secondary); text-decoration: none; }
+        footer a:hover { color: var(--accent-purple); }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            .nav-links { display: none; }
+            .stats-row { gap: 16px; }
+            .stat-card { min-width: 120px; }
+            .workflow-step { flex-direction: column; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="noise-overlay"></div>
+
+    <nav class="nav">
+        <div class="nav-brand"><span class="accent">Superpowers</span> 可视化解读</div>
+        <div class="nav-links">
+            <a href="#what">这是什么</a>
+            <a href="#how">怎么工作</a>
+            <a href="#skills">技能库</a>
+            <a href="#compare">对比分析</a>
+            <a href="#start">快速上手</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Hero -->
+        <section class="hero" id="top">
+            <div class="hero-badge">GitHub 13.7万 Stars · 工程方法论</div>
+            <h1><span class="accent">Superpowers</span></h1>
+            <p class="hero-subtitle">
+                让 AI 编程助手真正能工作的软件开发方法论<br>
+                不是零散的工具，而是一套完整的工程流程
+            </p>
+
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-number">137K</div>
+                    <div class="stat-label">GitHub Stars</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">11.6K</div>
+                    <div class="stat-label">Forks</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">20+</div>
+                    <div class="stat-label">Skills 技能</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number">6+</div>
+                    <div class="stat-label">平台支持</div>
+                </div>
+            </div>
+
+            <div class="scroll-hint">
+                <span>往下滚动了解更多</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+            </div>
+        </section>
+
+        <!-- What is this -->
+        <section class="section" id="what">
+            <div class="section-header">
+                <div class="section-label">第一章</div>
+                <h2 class="section-title">这是什么？</h2>
+            </div>
+
+            <div class="intro-card">
+                <h2>简单说，Superpowers 是一套 AI 编程的「标准流程」</h2>
+                <p>
+                    想象你开了一家软件公司。<span class="highlight">以前</span>：雇 10 个工程师，有人写代码、有人 review、有人测试……<br>
+                    <span class="highlight-green">现在</span>：你一个人 + Superpowers = 有一个完整的工程团队在帮你干活。
+                </p>
+                <p>
+                    但它不是简单的「AI 帮你写代码」，而是<span class="highlight">一整套工程方法论</span>：
+                </p>
+                <p>
+                    <strong>做什么 → 怎么拆解 → 怎么执行 → 怎么测试 → 怎么发布</strong><br>
+                    每一步都有「技能（Skill）」来规范 AI 的行为，让 AI 不会跑偏。
+                </p>
+                <p>
+                    <strong>谁做的？</strong> Jesse Vincent，<span class="highlight">专注于软件工程方法论</span>的传奇开发者。<br>
+                    他认为 AI 编程最大的问题不是「AI 不会写代码」，而是「<span class="highlight">AI 不知道什么时候该做什么</span>」。
+                </p>
+                <p>
+                    Superpowers 就是来解决这个问题的——<span class="highlight">让 AI 学会软件工程的「套路」</span>。
+                </p>
+            </div>
+        </section>
+
+        <!-- How it works -->
+        <section class="section" id="how">
+            <div class="section-header">
+                <div class="section-label">第二章</div>
+                <h2 class="section-title">它是怎么工作的？</h2>
+                <p class="section-desc">7 步标准流程，AI 不会跑偏</p>
+            </div>
+
+            <div class="workflow-visual">
+                <div class="workflow-steps">
+                    <div class="workflow-step">
+                        <div class="step-num purple">1</div>
+                        <div class="step-content">
+                            <h4>头脑风暴 <code>/brainstorming</code></h4>
+                            <p>AI 先不写代码，而是问你：「你想做什么？为什么要做这个？」</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num blue">2</div>
+                        <div class="step-content">
+                            <h4>创建工作区 <code>/using-git-worktrees</code></h4>
+                            <p>开一个独立的分支，避免污染主代码</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num green">3</div>
+                        <div class="step-content">
+                            <h4>写计划 <code>/writing-plans</code></h4>
+                            <p>把大任务拆成 2-5 分钟的小任务，每个都有明确步骤</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num orange">4</div>
+                        <div class="step-content">
+                            <h4>子代理执行 <code>/subagent-driven-development</code></h4>
+                            <p>AI 派「小助手」去完成每个任务，有两层审查</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num pink">5</div>
+                        <div class="step-content">
+                            <h4>测试驱动 <code>/test-driven-development</code></h4>
+                            <p>先写测试，再写代码，严格执行红-绿-重构循环</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num red">6</div>
+                        <div class="step-content">
+                            <h4>代码审查 <code>/requesting-code-review</code></h4>
+                            <p>按严重程度报告问题，致命问题必须修复才能继续</p>
+                        </div>
+                    </div>
+
+                    <div class="workflow-arrow">↓</div>
+
+                    <div class="workflow-step">
+                        <div class="step-num teal">7</div>
+                        <div class="step-content">
+                            <h4>完成分支 <code>/finishing-a-development-branch</code></h4>
+                            <p>验证测试、合并或保留分支、清理工作区</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="intro-card" style="margin-top: 32px;">
+                <h2>为什么不一样？</h2>
+                <p>
+                    <span class="highlight">普通 AI 编程</span>：你说什么 AI 做什么，容易跑偏、容易出错、容易重复劳动。<br>
+                    <span class="highlight">Superpowers</span>：AI 按照固定流程走，每一步都有检查点，跑偏了会自动拉回来。
+                </p>
+                <p>
+                    就像有了一个<span class="highlight">永远不会偷懒、永远不会忘记 review、永远不会跳过测试</span>的工程师。
+                </p>
+            </div>
+        </section>
+
+        <!-- Skills Library -->
+        <section class="section" id="skills">
+            <div class="section-header">
+                <div class="section-label">第三章</div>
+                <h2 class="section-title">技能库（Skills）</h2>
+                <p class="section-desc">20+ 个专项技能，覆盖开发全流程</p>
+            </div>
+
+            <div class="accordion">
+                <!-- Brainstorming -->
+                <div class="accordion-item active">
+                    <div class="accordion-header">
+                        <div class="accordion-icon purple">💡</div>
+                        <div class="accordion-title">
+                            <h4>头脑风暴与设计</h4>
+                            <code>/brainstorming</code>
+                        </div>
+                        <div class="accordion-meta">第一步必须用</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>在写任何代码之前，AI 会先跟你「聊」：</p>
+                            <ul>
+                                <li>你现在要做什么？</li>
+                                <li>为什么要做这个？</li>
+                                <li>有没有更简单的办法？</li>
+                                <li>你推荐怎么做？</li>
+                            </ul>
+                            <p>对话结束后，会生成一份设计文档（spec），需要你审核通过才能继续。</p>
+                            <p><strong>为什么有用？</strong> 很多项目失败是因为「还没想清楚就开干」，这个技能强制你先想清楚。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Writing Plans -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        <div class="accordion-icon blue">📋</div>
+                        <div class="accordion-title">
+                            <h4>任务拆解</h4>
+                            <code>/writing-plans</code>
+                        </div>
+                        <div class="accordion-meta">把大任务变小</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>把一个模糊的需求，变成一串清晰的小任务：</p>
+                            <ul>
+                                <li>每个任务 2-5 分钟能完成</li>
+                                <li>每个任务有明确的文件路径</li>
+                                <li>每个任务有验证步骤</li>
+                            </ul>
+                            <p>就像把「写一本书」拆成「写第一章第一节」一样。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Subagent Driven Development -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        <div class="accordion-icon orange">🤖</div>
+                        <div class="accordion-title">
+                            <h4>子代理驱动开发</h4>
+                            <code>/subagent-driven-development</code>
+                        </div>
+                        <div class="accordion-meta">核心能力</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>这是 Superpowers 最特别的地方：</p>
+                            <ul>
+                                <li>每个任务派一个「新鲜」的 AI 去执行</li>
+                                <li>两层审查：先看符不符合设计 → 再看代码质量</li>
+                                <li>如果有问题，AI 会自动修复</li>
+                            </ul>
+                            <p>就像有一个 <span class="highlight">PM + 高级工程师 + 测试工程师</span> 在盯着每个任务。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Test Driven Development -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        <div class="accordion-icon pink">🧪</div>
+                        <div class="accordion-title">
+                            <h4>测试驱动开发</h4>
+                            <code>/test-driven-development</code>
+                        </div>
+                        <div class="accordion-meta">红-绿-重构</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>严格遵循 TDD 流程：</p>
+                            <ul>
+                                <li><strong>红</strong>：先写一个会失败的测试</li>
+                                <li><strong>绿</strong>：写最少的代码让测试通过</li>
+                                <li><strong>重构</strong>：优化代码，测试还要通过</li>
+                            </ul>
+                            <p>AI 不会「先写代码再补测试」，而是「测试先行」。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Systematic Debugging -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        <div class="accordion-icon red">🔍</div>
+                        <div class="accordion-title">
+                            <h4>系统化调试</h4>
+                            <code>/systematic-debugging</code>
+                        </div>
+                        <div class="accordion-meta">4 步找根因</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>4 步系统化调试法：</p>
+                            <ul>
+                                <li><strong>隔离</strong>：找到问题出现的最小场景</li>
+                                <li><strong>追踪</strong>：用二分法定位到具体代码</li>
+                                <li><strong>防御</strong>：检查其他地方有没有类似问题</li>
+                                <li><strong>验证</strong>：确认修复真的解决了问题</li>
+                            </ul>
+                            <p>而不是靠「运气」和「直觉」调试。</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Writing Skills -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        <div class="accordion-icon teal">✨</div>
+                        <div class="accordion-title">
+                            <h4>自己造技能</h4>
+                            <code>/writing-skills</code>
+                        </div>
+                        <div class="accordion-meta">扩展 Superpowers</div>
+                        <div class="accordion-arrow">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>如果你有自己独特的工作流程，可以自己造 Skill：</p>
+                            <ul>
+                                <li>遵循 Best Practices 模板</li>
+                                <li>有测试方法论</li>
+                                <li>提交给社区共享</li>
+                            </ul>
+                            <p>Superpowers 本身也是用这个方法构建的。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Comparison -->
+        <section class="section" id="compare">
+            <div class="section-header">
+                <div class="section-label">第四章</div>
+                <h2 class="section-title">对比分析</h2>
+                <p class="section-desc">Superpowers vs gstack vs 纯 AI 编程</p>
+            </div>
+
+            <table class="comparison-table">
+                <thead>
+                    <tr>
+                        <th>维度</th>
+                        <th>Superpowers</th>
+                        <th>gstack</th>
+                        <th>纯 AI 编程</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Stars</strong></td>
+                        <td class="highlight-cell">137,855</td>
+                        <td>65,693</td>
+                        <td>—</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Forks</strong></td>
+                        <td class="highlight-cell">11,654</td>
+                        <td>9,016</td>
+                        <td>—</td>
+                    </tr>
+                    <tr>
+                        <td><strong>核心定位</strong></td>
+                        <td>完整工程方法论</td>
+                        <td>工具集合（专家角色）</td>
+                        <td>无流程约束</td>
+                    </tr>
+                    <tr>
+                        <td><strong>流程规范</strong></td>
+                        <td class="highlight-green">强制 7 步流程</td>
+                        <td>按需调用工具</td>
+                        <td>无流程</td>
+                    </tr>
+                    <tr>
+                        <td><strong>子代理能力</strong></td>
+                        <td class="highlight-green">✓ 完整支持</td>
+                        <td>✗ 无</td>
+                        <td>✗ 无</td>
+                    </tr>
+                    <tr>
+                        <td><strong>TDD 强制</strong></td>
+                        <td class="highlight-green">✓ 强制执行</td>
+                        <td>✗ 无</td>
+                        <td>✗ 无</td>
+                    </tr>
+                    <tr>
+                        <td><strong>适用场景</strong></td>
+                        <td>大型项目、团队协作</td>
+                        <td>个人开发者</td>
+                        <td>快速原型</td>
+                    </tr>
+                    <tr>
+                        <td><strong>学习曲线</strong></td>
+                        <td>中等（要学流程）</td>
+                        <td>低（直接用）</td>
+                        <td>无（直接问）</td>
+                    </tr>
+                    <tr>
+                        <td><strong>平台支持</strong></td>
+                        <td>6+ 平台</td>
+                        <td>主要是 Claude Code</td>
+                        <td>通用</td>
+                    </tr>
+                    <tr>
+                        <td><strong>适合营销人？</strong></td>
+                        <td>⭐⭐（偏工程）</td>
+                        <td class="highlight">⭐⭐⭐（直接用）</td>
+                        <td>⭐⭐⭐（最简单）</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="intro-card" style="margin-top: 32px;">
+                <h2>你应该用哪个？</h2>
+                <p>
+                    <span class="highlight">Superpowers</span>：如果你要做大型项目、需要多人协作、或者想建立严格的工程规范。<br>
+                    <span class="highlight-green">gstack</span>：如果你想快速提升个人开发效率、直接调用专家角色解决问题。<br>
+                    <strong>两者不冲突</strong>，可以结合使用。
+                </p>
+            </div>
+        </section>
+
+        <!-- Quick Start -->
+        <section class="section" id="start">
+            <div class="section-header">
+                <div class="section-label">第五章</div>
+                <h2 class="section-title">快速上手</h2>
+                <p class="section-desc">5 分钟安装，立刻拥有 AI 工程团队</p>
+            </div>
+
+            <div class="analogy-grid">
+                <div class="analogy-card">
+                    <div class="analogy-icon">📦</div>
+                    <h3>Claude Code 用户</h3>
+                    <p>
+                        最简单的方式，直接安装插件：<br><br>
+                        <code style="font-size: 12px;">/plugin install superpowers@claude-plugins-official</code>
+                    </p>
+                </div>
+                <div class="analogy-card">
+                    <div class="analogy-icon">🎯</div>
+                    <h3>Cursor 用户</h3>
+                    <p>
+                        在 Cursor Agent 中搜索 "superpowers" 或运行：<br><br>
+                        <code style="font-size: 12px;">/add-plugin superpowers</code>
+                    </p>
+                </div>
+                <div class="analogy-card">
+                    <div class="analogy-icon">🚀</div>
+                    <h3>其他平台</h3>
+                    <p>
+                        Codex / OpenCode / Copilot CLI / Gemini CLI<br><br>
+                        具体安装命令见 GitHub README
+                    </p>
+                </div>
+            </div>
+
+            <div class="intro-card" style="margin-top: 32px;">
+                <h2>验证安装</h2>
+                <p>
+                    启动新会话后，随便问一个问题，比如：
+                </p>
+                <p>
+                    <code style="font-size: 14px; background: rgba(0,0,0,0.3); padding: 8px 16px; border-radius: 8px; display: block; margin: 12px 0;">
+                    "帮我规划一个用户登录功能"
+                    </code>
+                </p>
+                <p>
+                    如果 AI 启动了 <code>/brainstorming</code> 技能来问你问题，说明安装成功！
+                </p>
+            </div>
+        </section>
+
+        <!-- CTA -->
+        <section class="cta-section">
+            <h2>想试试？</h2>
+            <p>
+                Superpowers 是开源项目，支持 6+ AI 编程平台。<br>
+                社区活跃，有 Discord 讨论群和详细的文档。
+            </p>
+            <div class="cta-buttons">
+                <a href="https://github.com/obra/superpowers" target="_blank" class="cta-btn primary">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                    去 GitHub 看源码
+                </a>
+                <a href="https://discord.gg/35wsABTejz" target="_blank" class="cta-btn secondary">
+                    💬 加入 Discord 社区
+                </a>
+            </div>
+        </section>
+    </div>
+
+    <footer>
+        <p>Superpowers 可视化解读 · GitHub Skill Reader · 2026</p>
+        <p style="margin-top: 8px; opacity: 0.5;">本页面由 GitHub Skill Reader 自动生成 · 原项目版权归 obra 所有</p>
+    </footer>
+
+    <script>
+        // Accordion
+        document.querySelectorAll('.accordion-header').forEach(header => {
+            header.addEventListener('click', () => {
+                const item = header.parentElement;
+                const isActive = item.classList.contains('active');
+                document.querySelectorAll('.accordion-item').forEach(i => i.classList.remove('active'));
+                if (!isActive) item.classList.add('active');
+            });
+        });
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function(e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        });
+
+        // Scroll animations
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.style.opacity = '1';
+                    entry.target.style.transform = 'translateY(0)';
+                }
+            });
+        }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+
+        document.querySelectorAll('.section').forEach(section => {
+            section.style.opacity = '0';
+            section.style.transform = 'translateY(20px)';
+            section.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+            observer.observe(section);
+        });
+    </script>
+</body>
+</html>
